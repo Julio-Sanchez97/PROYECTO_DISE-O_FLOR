@@ -1,72 +1,128 @@
-// Sincronizar las letras con la canción
-var audio = document.querySelector("audio");
-var lyrics = document.querySelector("#lyrics");
+// ====== Selección de nodos ======
+const audio = document.querySelector("audio");
+const lyricsBox = document.getElementById("lyrics");
 
-// Array de objetos que contiene cada línea y su tiempo de aparición en segundos
+// ====== LETRAS (tu texto segmentado y con tiempos) ======
 var lyricsData = [
-  { text: "At the time", time: 15 },
-  { text: "The whisper of birds", time: 18 },
-  { text: "Lonely before the sun cried", time: 27 },
-  { text: "Fell from the sky", time: 32 },
-  { text: "Like water drops", time: 33 },
-  { text: "Where I'm now? I don't know why", time: 41 },
-  { text: "Nice butterflies in my hands", time: 47 },
-  { text: "Too much light for twilight", time: 54 },
-  { text: "In the mood for the flowers love", time: 59 },
-  { text: "That vision", time: 67 },
-  { text: "Really strong, blew my mind", time: 72 },
-  { text: "Silence Let me see what it was", time: 78 },
-  { text: "I only want to live in clouds", time: 83 },
-  { text: "Where I'm now? I don't know why", time: 91 },
-  { text: "Nice butterflies in my hands", time: 97 },
-  { text: "Too much light for twilight", time: 104 },
-  { text: "In the mood for the flowers love", time: 108 },
-  { text: "At the time", time: 144 },
-  { text: "The whisper of birds", time: 148 },
-  { text: "Lonely before the sun cried", time: 153 },
-  { text: "Fell from the sky", time: 158 },
-  { text: "Like water drops", time: 164 },
-  { text: "Where I'm now? I don't know why", time: 169 },
-  { text: "Nice butterflies in my hands", time: 176 },
-  { text: "Too much light for twilight", time: 183 },
-  { text: "In the mood for the flowers", time: 188 },
-  { text: "Love.", time: 140 },
+  { text: "Todo por ti", time: 13 },
+  { text: "Ya han pasado varios días sin tu llamada.", time: 18 },
+  { text: "¿Sabes que mi cumpleaños es pronto?", time: 23 },
+  { text: "El tiempo sigue pasando sin darme cuenta.", time: 28 },
+  { text: "Y yo, más que enojo, estoy preocupada.", time: 37 },
+  { text: "Fui sin rumbo hacia tu callejón y te vi sonriendo, algo que no esperaba.", time: 42 },
+  { text: "La verdad es que me preocupé mucho.", time: 55 },
+  { text: "No tengo nada que darte.", time: 61 },
+  { text: "Aunque me falte mucho y no tenga nada, ¿me aceptarías tal como soy?", time: 65 },
+
+  { text: "Por ti, solo por ti, no puedo darte todo en el mundo,", time: 74 },
+  { text: "pero te prometo solo a ti, que voy a ser la persona que es solo para ti.", time: 84 },
+  { text: "solo para ti, solo quiero ser para ti", time: 92 },
+  { text: "Solo tienes que quedarte a mi lado, tal como eres ahora.", time: 98 },
+  { text: "Si volviera a nacer, te miraría solo a ti para siempre.", time: 104 },
+
+  { text: "No lo sé, pero fue un poco difícil.", time: 118 },
+  { text: "¿Soy la persona adecuada para ti?", time: 123 },
+  { text: "Aunque no fuera yo, sino otra persona, ahora quiero dejar ir esos pensamientos.", time: 128 },
+
+  { text: "Por ti, solo por ti, no puedo darte todo en el mundo,", time: 139 },
+  { text: "pero te prometo solo a ti, que voy a ser la persona que es solo para ti.", time: 149 },
+  { text: "solo para ti, solo quiero ser para ti", time: 157 },
+  { text: "Solo tienes que quedarte a mi lado, tal como eres ahora.", time: 162 },
+  { text: "Si volviera a nacer, te miraría solo a ti para siempre.", time: 168 },
+
+  { text: "Quiero que te quedes en mi pequeño corazón,", time: 177 },
+  { text: "Quiero llenarlo de ti", time: 181 },
+  { text: "Incluso si quedo atrapada allí para siempre, podría ser feliz.", time: 185 },
+
+  { text: "Por ti, solo por ti.", time: 196 },
+  { text: "No puedo darte todo en el mundo,", time: 203 },
+  { text: "pero te prometo solo a ti, que voy a ser la persona que es solo para ti.", time: 209 },
+  { text: "solo para ti, solo quiero ser para ti", time: 217 },
+  { text: "Solo quédate a mi lado, tal como eres ahora.", time: 221 },
+  { text: "Si volviera a nacer, te miraría solo a ti para siempre!.", time: 228 },
 ];
 
-// Animar las letras
-function updateLyrics() {
-  var time = Math.floor(audio.currentTime);
-  var currentLine = lyricsData.find(
-    (line) => time >= line.time && time < line.time + 6
-  );
+// ====== Config (sin duración fija) ======
+const FADE_IN  = 0.35;   // seg para aparecer
+const FADE_OUT = 0.30;   // seg para desvanecer justo antes de la siguiente línea
+const EPS      = 1e-3;
 
-  if (currentLine) {
-    // Calcula la opacidad basada en el tiempo en la línea actual
-    var fadeInDuration = 0.1; // Duración del efecto de aparición en segundos
-    var opacity = Math.min(1, (time - currentLine.time) / fadeInDuration);
+// ====== Estado ======
+let sorted = lyricsData.slice().sort((a,b)=>a.time-b.time);
+let currentIndex = -1;
+let rafId = null;
 
-    // Aplica el efecto de aparición
-    lyrics.style.opacity = opacity;
-    lyrics.innerHTML = currentLine.text;
-  } else {
-    // Restablece la opacidad y el contenido si no hay una línea actual
-    lyrics.style.opacity = 0;
-    lyrics.innerHTML = "";
+// ====== Helpers ======
+function setOpacity(el, v){
+  if (!el) return;
+  el.style.opacity = String(Math.max(0, Math.min(1, v)));
+}
+
+// Devuelve i tal que sorted[i].time <= now < sorted[i+1].time
+function activeIndex(now){
+  if (!sorted.length) return -1;
+  if (now < sorted[0].time) return -1;
+  // Lista corta: lineal está bien; si quieres, reemplaza por binaria
+  for (let i = 0; i < sorted.length; i++){
+    const start = sorted[i].time;
+    const next  = (i < sorted.length - 1) ? sorted[i+1].time : Infinity;
+    if (now >= start && now < next) return i;
   }
+  return sorted.length - 1;
 }
 
-setInterval(updateLyrics, 1000);
+function tick(){
+  if (!audio || !lyricsBox) return;
+  const now = audio.currentTime || 0;
+  const idx = activeIndex(now);
 
-//funcion titulo
-// Función para ocultar el título después de 216 segundos
-function ocultarTitulo() {
-  var titulo = document.querySelector(".titulo");
-  titulo.style.animation =
-    "fadeOut 3s ease-in-out forwards"; /* Duración y función de temporización de la desaparición */
-  setTimeout(function () {
-    titulo.style.display = "none";
-  }, 3000); // Espera 3 segundos antes de ocultar completamente
+  if (idx === -1){
+    // Todavía no empieza ninguna línea
+    if (currentIndex !== -1){
+      currentIndex = -1;
+      lyricsBox.textContent = "";
+    }
+    setOpacity(lyricsBox, 0);
+  } else {
+    const line = sorted[idx];
+    const nextStart = (idx < sorted.length - 1)
+      ? sorted[idx+1].time
+      : (audio.duration || Infinity);
+
+    // Cambiar texto solo cuando cambia la línea
+    if (currentIndex !== idx){
+      currentIndex = idx;
+      lyricsBox.textContent = line.text;
+    }
+
+    // Fade-in desde el inicio de la línea
+    const aIn = Math.max(0, Math.min(1, (now - line.time) / FADE_IN));
+
+    // Fade-out corto justo antes de la próxima línea
+    let aOut = 1;
+    const timeToNext = nextStart - now;
+    if (timeToNext <= FADE_OUT + EPS){
+      aOut = Math.max(0, Math.min(1, timeToNext / FADE_OUT));
+    }
+
+    setOpacity(lyricsBox, Math.min(aIn, aOut));
+  }
+
+  rafId = requestAnimationFrame(tick);
 }
 
-// Llama a la función después de 216 segundos (216,000 milisegundos)
-setTimeout(ocultarTitulo, 216000);
+function startSync(){
+  if (!audio) return;
+  setOpacity(lyricsBox, 0);
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(tick);
+}
+
+// ====== Arranque ======
+if (audio){
+  if (!audio.paused || audio.readyState >= 2) startSync();
+  audio.addEventListener("play",   startSync);
+  audio.addEventListener("seeked", ()=> { currentIndex = -1; });
+  audio.addEventListener("ended",  ()=> { currentIndex = -1; lyricsBox.textContent=""; setOpacity(lyricsBox,0); });
+  audio.addEventListener("timeupdate", ()=> { if(!rafId) rafId = requestAnimationFrame(tick); });
+}
